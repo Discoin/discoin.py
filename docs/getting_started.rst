@@ -11,6 +11,12 @@ the following command
 
     $ pip install discoin
 
+For faster requests, install with speedups
+
+::
+
+    $ pip install discoin[speedups]
+
 |
 
 Integrating discoin

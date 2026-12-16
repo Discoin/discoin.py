@@ -22,5 +22,6 @@ setuptools.setup(
         "Operating System :: OS Independent",
     ],
     install_requires=["aiohttp>=3.8"],
+    extras_require={"speedups": ["aiohttp[speedups]>=3.8"]},
     python_requires='>=3.6',
 )

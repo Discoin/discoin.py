@@ -11,6 +11,11 @@ This is the official discoin library for python. Here is discoin's [API document
 $ pip install discoin
 ```
 
+For faster requests, install with speedups:
+```bash
+$ pip install discoin[speedups]
+```
+
 Documentation can be found [here](https://discoinpy.readthedocs.io)
 
 ## Events and undone transactions
