@@ -7,6 +7,7 @@ from .errors import BadRequest, RateLimited
 from .retry import RETRIED_ERRORS
 
 HANDLER_PREFIX = "on_"
+SENT_EVENT_PREFIX = "transaction.sent."
 UNNAMED_EVENT_HANDLER_NAME = "on_event"
 ERROR_HANDLER_NAME = "on_error"
 POLL_INTERVAL_SECONDS = 2
@@ -147,6 +148,9 @@ class EventFeed():
 
         if not isinstance(status, EventStatus):
             raise TypeError(f"{handler_name} of {type(self._client).__name__} returned {status!r}, which is not a discoin.EventStatus")
+
+        if status in MARKED_STATUSES and event.event.startswith(SENT_EVENT_PREFIX):
+            raise TypeError(f"{handler_name} of {type(self._client).__name__} returned {status}, but only the receiving bot can mark a transaction. Return EventStatus.HANDLED for a transaction.sent.* event.")
 
         if status in MARKED_STATUSES:
             await self._mark(event, MARKED_STATUSES[status])

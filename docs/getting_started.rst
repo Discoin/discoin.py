@@ -110,13 +110,15 @@ handlers on it is allowed, and nothing is called.
   ``.`` replaced by ``_``. ``transaction.created`` calls
   ``on_transaction_created``, ``transaction.cancelled`` calls
   ``on_transaction_cancelled`` and ``transaction.reversed`` calls
-  ``on_transaction_reversed``. An event name the API adds later calls
+  ``on_transaction_reversed``. ``transaction.sent.completed`` calls
+  ``on_transaction_sent_completed``, and the other ``transaction.sent.*``
+  events are named the same way. An event name the API adds later calls
   the method named the same way.
 - ``on_event`` gets the events that have no named handler. Its return
   value is used like that of a named handler.
 - An event that has neither a named handler nor ``on_event`` is
   reported handled. A bot that only defines ``on_transaction_created``
-  does not see its cancelled or reversed events again.
+  does not see its other events again.
 - An event name with a character that a method name cannot have, other
   than the ``.``, has no named handler and reaches ``on_event``. So
   does an event named ``error``, since ``on_error`` is not a handler.
@@ -165,11 +167,19 @@ Return value               What the feed does
   of its 3 tries. A 429 without one is not retried.
 - Any other mark that fails goes to ``on_error``, and the event is
   reported unhandled.
+- Only the receiving bot can mark a transaction. A handler of a
+  ``transaction.sent.*`` event returns ``EventStatus.HANDLED``. For
+  ``EventStatus.COMPLETED`` or ``EventStatus.REFUNDED`` there, the feed
+  sends no mark, ``on_error`` gets a ``TypeError``, and the event is
+  reported unhandled.
 
 **What the API sends**
 
-- Only the bot that runs the currency a transaction goes to gets its
-  events. The sending bot gets none.
+- The bot that runs the currency a transaction goes to gets
+  ``transaction.created``, ``transaction.cancelled`` and
+  ``transaction.reversed``. The bot that runs the currency it comes from
+  gets the ``transaction.sent.*`` events, see below. A bot that runs
+  both currencies gets the events of both sides.
 - Event IDs are per bot. They start at 1, count up and are not used
   twice.
 - ``transaction.created`` is also sent when the owner resends a
@@ -186,6 +196,64 @@ Return value               What the feed does
   reported like any other event. ``mark_completed`` and
   ``mark_refunded`` on its transaction record the status and return
   the transaction, and no real transaction changes.
+
+**Events for the sending bot**
+
+The bot that runs the currency a transaction comes from gets an event
+when the transaction is completed or undone. Creating a transaction
+sends it no event, since it made the request. ``event.transaction.status``
+is the new status, and events caused by a block carry
+``event.triggered_by`` like those of the receiving bot.
+
+==============================  ==========================================
+Event                           What your bot does
+==============================  ==========================================
+``transaction.sent.completed``  nothing to give back. The receiving bot
+                                paid the user and marked it ``Completed``
+``transaction.sent.refunded``   the receiving bot marked it ``Refunded``.
+                                Give ``amount`` back to the user
+``transaction.sent.cancelled``  the ``Pending`` transaction was cancelled,
+                                by a block or because a currency was
+                                deactivated or removed. Give ``amount``
+                                back to the user
+``transaction.sent.reversed``   the ``Completed`` transaction was reversed
+                                by a block. Give ``amount`` back to the
+                                user
+==============================  ==========================================
+
+.. code:: py
+
+    class MyClient(Client):
+        async def on_transaction_sent_completed(self, event):
+            print(f"Transaction {event.transaction.id} was paid out")
+
+            return EventStatus.HANDLED
+
+        async def on_transaction_sent_cancelled(self, event):
+            # Give event.transaction.amount back to event.transaction.user_id here,
+            # unless your records show you already did for this transaction
+
+            await self.mark_handled(event.transaction.id)
+
+            return EventStatus.HANDLED
+
+- Return ``EventStatus.HANDLED``. ``COMPLETED`` and ``REFUNDED`` are
+  errors here, see above.
+- After a refund, cancel or reversal, give the user their coins back,
+  then call ``mark_handled`` with the transaction ID. A handled event
+  marks nothing, so without ``mark_handled`` the transaction stays in
+  the list of ``fetch_undone_transactions``. ``transaction.sent.completed``
+  is not undone, so there is nothing to mark.
+- Delivery is at least once, and the same transaction is also listed by
+  ``fetch_undone_transactions``. Keep a record of what your bot gave
+  back, by transaction ID and event name, and check it before giving
+  coins back. The event name is part of the key because a bot that runs
+  both currencies gets ``transaction.reversed`` and
+  ``transaction.sent.reversed`` for the same transaction, and has a job
+  for each.
+- Events are kept for 24 hours and can die, so
+  ``fetch_undone_transactions`` stays the catch-up path for a sending
+  bot, see below.
 
 **Claiming and reporting**
 
@@ -342,9 +410,10 @@ bot is on, and ``mark_handled`` takes one off the list
     await client.mark_handled("<TRANSACTION ID>")
 
 Events are kept for 24 hours and gaps are silent, so the API keeps this
-list for the reversals a bot missed. A sending bot gets no events at
-all, so this list is the only place where it sees that a transaction it
-sent was refunded, cancelled or reversed.
+list for the undone transactions a bot missed. A sending bot also gets
+a ``transaction.sent.refunded``, ``transaction.sent.cancelled`` or
+``transaction.sent.reversed`` event, but this list stays the record it
+works from.
 
 ========= ============================== ==============================
 Status    Your bot runs the currency     Your bot runs the currency
@@ -361,8 +430,8 @@ Reversed  listed                         listed
   one ``mark_handled`` clears it.
 - A transaction stays listed until your bot marks it handled. There is
   no time window and no cursor. An event that was reported handled
-  does not clear it, so a cancelled or reversed transaction can reach a
-  receiving bot twice, once as an event and once in this list.
+  does not clear it, so an undone transaction can reach a bot twice,
+  once as an event and once in this list.
 - ``handled_at`` of an undone transaction is when it was undone. The
   list is ordered by it, oldest first.
 - ``limit`` is from 1 to 100, and the API's default is 50. Any other

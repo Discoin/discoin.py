@@ -107,14 +107,27 @@ class EventType():
     The event names the API sends today.
     `TransactionEvent.event` is always a plain string, so a name that is not listed here passes through unchanged
 
-    ``CREATED`` is ``"transaction.created"``, ``CANCELLED`` is ``"transaction.cancelled"`` and ``REVERSED`` is ``"transaction.reversed"``
+    Events for the bot that runs the currency a transaction goes to: ``CREATED`` is ``"transaction.created"``, ``CANCELLED`` is ``"transaction.cancelled"`` and ``REVERSED`` is ``"transaction.reversed"``
 
-    The event feed calls the method of a `Client` subclass named after the event, e.g. `on_transaction_created` for ``CREATED``. See `Client.start`
+    Events for the bot that runs the currency a transaction comes from, with the new status in `TransactionEvent.transaction`:
+    ``SENT_COMPLETED`` is ``"transaction.sent.completed"``: the receiving bot paid the user and marked the transaction `Completed`.
+    ``SENT_REFUNDED`` is ``"transaction.sent.refunded"``: the receiving bot marked it `Refunded`.
+    ``SENT_CANCELLED`` is ``"transaction.sent.cancelled"``: the `Pending` transaction was cancelled.
+    ``SENT_REVERSED`` is ``"transaction.sent.reversed"``: the `Completed` transaction was reversed.
+    After the last three, the sending bot gives the user their coins back, then marks the transaction with `Client.mark_handled`.
+    Their handlers return ``EventStatus.HANDLED``, since only the receiving bot can mark a transaction `Completed` or `Refunded`.
+    A bot that runs both currencies of a transaction gets the events of both sides
+
+    The event feed calls the method of a `Client` subclass named after the event, e.g. `on_transaction_created` for ``CREATED`` and `on_transaction_sent_completed` for ``SENT_COMPLETED``. See `Client.start`
     """
 
     CREATED = "transaction.created"
     CANCELLED = "transaction.cancelled"
     REVERSED = "transaction.reversed"
+    SENT_COMPLETED = "transaction.sent.completed"
+    SENT_CANCELLED = "transaction.sent.cancelled"
+    SENT_REFUNDED = "transaction.sent.refunded"
+    SENT_REVERSED = "transaction.sent.reversed"
 
 
 class EventStatus(Enum):
@@ -125,7 +138,8 @@ class EventStatus(Enum):
 
     ``REFUNDED``: the feed marks the transaction of the event `Refunded`, then reports the event handled
 
-    The feed sends the mark itself, under the retry rules `Client.start` describes, and does not call `Client.mark_completed` or `Client.mark_refunded`
+    The feed sends the mark itself, under the retry rules `Client.start` describes, and does not call `Client.mark_completed` or `Client.mark_refunded`.
+    Only the receiving bot can mark a transaction, so ``COMPLETED`` or ``REFUNDED`` for a ``transaction.sent.*`` event is an error: the feed marks nothing and reports the event unhandled
 
     ``HANDLED``: the feed reports the event handled and marks nothing
 

@@ -14,7 +14,6 @@ class DiscoinClient(Client):
     async def on_transaction_created(self, event):
         """
         Called when a transaction is sent to your currency.
-        Only the bot that runs the currency a transaction goes to gets events, the sending bot gets none.
         What it returns tells the feed what to do with the event, see `EventStatus`.
 
         `event.id` = The ID of the event (`int`)
@@ -99,6 +98,40 @@ class DiscoinClient(Client):
 
         return EventStatus.HANDLED
 
+    async def on_transaction_sent_completed(self, event):
+        """
+        Called when a transaction your currency sent was paid out by the receiving bot, which marked it `Completed`.
+        Only the receiving bot can mark a transaction, so a `transaction.sent.*` handler returns `EventStatus.HANDLED`.
+        `EventStatus.COMPLETED` or `EventStatus.REFUNDED` here marks nothing, and `on_error` gets a `TypeError`.
+
+        `event.transaction` = The transaction as it was when the event was written, with the status `Completed` (`FeedTransaction`)
+        """
+        transaction = event.transaction
+
+        print(f"Transaction {transaction.id} of user {transaction.user_id} was paid out")
+
+        return EventStatus.HANDLED
+
+    async def on_transaction_sent_cancelled(self, event):
+        """
+        Called when a `Pending` transaction your currency sent is cancelled.
+        Define `on_transaction_sent_refunded` and `on_transaction_sent_reversed` the same way. They are called when the
+        receiving bot refunds a transaction your currency sent, and when a `Completed` one is reversed by a block.
+
+        `event.triggered_by` = Who blocked the user, or `None` when the cancel was not caused by a block (`EventTrigger`)
+        `event.transaction` = The transaction as it was when the event was written, with the status `Cancelled` (`FeedTransaction`)
+        """
+        transaction = event.transaction
+
+        # WARNING! At this point, you will have to add `transaction.amount` back into the user's balance.
+        # The same transaction comes again when `event.attempt` is above 1, and in `fetch_undone_transactions`.
+        # Keeping the transaction ID and the event name of what you gave back is what stops a second refund.
+
+        # Takes the transaction off the list of `fetch_undone_transactions`. A handled event does not
+        await self.mark_handled(transaction.id)
+
+        return EventStatus.HANDLED
+
     async def on_error(self, error, event):
         """
         Called with an error of the event feed that did not stop it: a handler that raised or returned no `EventStatus`,
@@ -136,11 +169,11 @@ class Economy(commands.Cog):
         # Grabs up to 50 refunded, cancelled and reversed transactions your bot has not marked handled, the rest come on a later run
         undone_transactions = await self.discoin_client.fetch_undone_transactions()
         for transaction in undone_transactions:
-            # This list has the transactions your bot sent and those it received. It is the only place where
-            # a sending bot sees that a transaction it sent was refunded, cancelled or reversed.
+            # This list has the transactions your bot sent and those it received. It is the catch-up path for
+            # the `transaction.sent.*` events above, which are kept for 24 hours.
             # A refund is only listed for the bot that sent the transaction, since the receiving bot is the one that refunded it.
-            # A cancel or reversal is listed for both bots, also when your bot already got it as an event,
-            # and it is listed after its event was deleted, 24 hours after it was written.
+            # A cancel or reversal is listed for both bots. Each one is listed also when your bot already got it as an event,
+            # and after its event was deleted, 24 hours after it was written.
             #
             # `id` = The ID or receipt of the transaction (`str`)
             # `currency_from` = The label of the currency that the transaction is coming from (`CurrencyLabel`)

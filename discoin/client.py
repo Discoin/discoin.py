@@ -62,7 +62,8 @@ class Client():
         then reports the event to the API as handled or unhandled. It claims the next batch after every event of the batch was reported.
 
         A handler is a coroutine method that gets one argument, the `discoin.TransactionEvent`, and returns a `discoin.EventStatus`.
-        Its name is ``on_`` followed by the event name with every ``.`` replaced by ``_``, so ``transaction.created`` calls `on_transaction_created`.
+        Its name is ``on_`` followed by the event name with every ``.`` replaced by ``_``, so ``transaction.created`` calls `on_transaction_created`
+        and ``transaction.sent.completed`` calls `on_transaction_sent_completed`.
         `on_event`, if defined, gets the events that have no named handler, and its return value is used the same way.
         An event that has neither is reported handled. `Client` itself defines no handler.
         An event name that has a character a method name cannot have, other than the ``.``, has no named handler and reaches `on_event`.
@@ -74,6 +75,10 @@ class Client():
         ``EventStatus.UNHANDLED`` reports it unhandled, and the API sends it again after a wait.
         The feed does not check the transaction before it calls a handler. When `attempt` of the event is above 1,
         an earlier try may already have run the handler and marked the transaction.
+
+        The bot that runs the currency a transaction comes from gets the ``transaction.sent.*`` events, see `discoin.EventType`.
+        Only the receiving bot can mark a transaction, so a handler of a ``transaction.sent.*`` event returns ``EventStatus.HANDLED``.
+        For ``EventStatus.COMPLETED`` or ``EventStatus.REFUNDED`` there, the feed sends no mark, `on_error` gets a ``TypeError`` and the event is reported unhandled.
 
         The feed sends a mark up to 3 times, 1 second apart, on a 5**, a timeout or a network error, without the retries of `max_retries`.
         A 400 on the mark means the transaction is no longer `Pending`, and a 404 that it does not exist, which includes the transaction
@@ -111,6 +116,7 @@ class Client():
         If it raises, the feed logs that error with the ``discoin.feed`` logger and keeps running.
 
         It is called when a handler raises, when a handler returns anything that is not a `discoin.EventStatus`,
+        when a handler returns ``EventStatus.COMPLETED`` or ``EventStatus.REFUNDED`` for a ``transaction.sent.*`` event,
         when the mark asked by ``EventStatus.COMPLETED`` or ``EventStatus.REFUNDED`` fails, when an event cannot be parsed,
         and when the API answers the report of an event with a 4** other than a 429. See `start` for what is reported in each case
 
