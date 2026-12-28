@@ -145,6 +145,15 @@ convert the coins twice. That is why the client doesn't try again after
 a lost answer. A call that is cancelled counts as an
 ``OutcomeUnknownError`` too.
 
+``transaction.id`` is the user's receipt. ``get_transaction`` gets the
+transaction again by that ID, in any status, for a command that shows a
+user what became of theirs. Compare ``user_id`` with that user first.
+Don't move coins because of its answer
+
+.. code:: py
+
+    transaction = await client.get_transaction("<TRANSACTION ID>")
+
 On a daily cap, ``error.max_amount`` is the most the user can send right
 now. ``error.field`` names the input by its name in the API, so
 ``toCurrencyId`` stands for ``to_currency``.

@@ -14,6 +14,7 @@ from fake_api import (
     BadMessage,
     Break,
     Close,
+    LastWords,
     Message,
     NoAnswer,
     OnlyPings,
@@ -616,6 +617,36 @@ class ConnectionTests(RunTestCase):
 
         self.assertEqual(self.wait.seconds, [1])
         self.assertIn("The connection broke", logs.output[0])
+
+    async def test_30_messages_that_came_before_the_close_are_handled_first(self):
+        self.client_class = BusyBot
+        client = self.new_client()
+        paid = [named_event(number, EventName.SENT_COMPLETED) for number in (1, 2, 3)]
+        self.feed(LastWords(tuple(Message((one,)) for one in paid), 4409))
+
+        with self.assertLogs("discoin", "WARNING") as logs:
+            await asyncio.wait_for(client.run(), 10)
+
+        self.assertEqual(
+            [record.getMessage() for record in logs.records], [LIVE_FEED_IS_OFF]
+        )
+        self.assertEqual(self.reported, {"1": True, "2": True, "3": True})
+        self.assertEqual(len(self.api.opened), 1)
+
+    async def test_30_only_a_message_that_can_be_read_sets_the_waits_back(self):
+        too_many = [Close(4429, "Too many requests.")]
+        self.api.connections = [
+            Answer(503),
+            too_many,
+            [BadMessage("<html>")],
+            [Message(), Break()],
+            [Message()],
+        ]
+
+        with self.assertLogs("discoin", "WARNING"):
+            await self.run_until_idle()
+
+        self.assertEqual(self.wait.seconds, [1, 60, 2, 1])
 
     async def test_30_waits_60_seconds_after_too_many_requests(self):
         self.feed(Close(4429, "Too many requests."))

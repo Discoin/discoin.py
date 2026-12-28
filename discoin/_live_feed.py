@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from typing import Any
 
 import aiohttp
@@ -49,17 +49,24 @@ class LiveFeed:
 
     async def _next_message(self) -> aiohttp.WSMessage:
         try:
-            # Not the timeout of receive, which starts again at every ping.
             return await asyncio.wait_for(
-                self._socket.receive(), LONGEST_SILENCE_SECONDS
+                self._answer_pings_until_message(), LONGEST_SILENCE_SECONDS
             )
         except asyncio.TimeoutError as error:
             raise LiveFeedInterrupted(
                 f"No message for {LONGEST_SILENCE_SECONDS} seconds"
             ) from error
-        except ConnectionResetError as error:
-            # receive answers pings itself, which raises when the connection broke since the ping came.
-            raise LiveFeedInterrupted("The connection broke") from error
+
+    async def _answer_pings_until_message(self) -> aiohttp.WSMessage:
+        while True:
+            message = await self._socket.receive()
+
+            if message.type == aiohttp.WSMsgType.PING:
+                # A connection that broke since the ping came can still have messages waiting behind it.
+                with suppress(ConnectionResetError):
+                    await self._socket.pong(message.data)
+            elif message.type != aiohttp.WSMsgType.PONG:
+                return message
 
 
 @asynccontextmanager
