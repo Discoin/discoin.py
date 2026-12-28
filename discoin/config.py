@@ -1,2 +1,1 @@
-DOMAIN = "https://discoin.zws.im"
-VERSION = "4.0"
+VERSION = "5.0.0"
