@@ -21,6 +21,7 @@ from fake_api import (
     event,
     json_answer,
     transaction,
+    undone,
     unused_url,
     without,
 )
@@ -30,6 +31,7 @@ from discoin import (
     DiscoinClient,
     EventName,
     TransactionStatus,
+    UndoneAction,
     _live_feed,
 )
 from discoin._live_feed import LiveFeed
@@ -53,8 +55,12 @@ def transactions(*ids):
     return json_answer([transaction(name) for name in ids])
 
 
-def mark(transaction_id):
-    return f"PUT /transactions/{transaction_id}/handled"
+def undone_transactions(*ids):
+    return json_answer([undone(name) for name in ids])
+
+
+def mark(transaction_id, action=UndoneAction.GIVE_BACK):
+    return f"PUT /transactions/{transaction_id}/handled?action={action}"
 
 
 def result(event_id):
@@ -232,7 +238,7 @@ class RunTests(RunTestCase):
             with self.subTest(code):
                 self.start_over()
                 self.on(PENDING, transactions("a"))
-                self.on(UNDONE, transactions("b"))
+                self.on(UNDONE, undone_transactions("b"))
                 self.feed(Close(code, "That API token isn't valid."))
 
                 if code == 4409:
@@ -299,7 +305,7 @@ class RunTests(RunTestCase):
         unreadable = Answer(200, b"<html>")
         failures = {
             "a method raised": (PENDING, transactions("raises")),
-            "a method raised on an undone one": (UNDONE, transactions("raises")),
+            "a method raised on an undone one": (UNDONE, undone_transactions("raises")),
             "a transaction can't be read": (PENDING, json_answer(["text"])),
             "the pending list can't be read": (PENDING, unreadable),
             "the undone list can't be read": (UNDONE, unreadable),
@@ -324,7 +330,7 @@ class RunTests(RunTestCase):
         ]:
             with self.subTest(route), self.assertLogs("discoin", "WARNING") as logs:
                 self.start_over()
-                self.on(route, transactions("a"), transactions("a"))
+                self.on(route, undone_transactions("a"), undone_transactions("a"))
                 self.on(told, Answer(403))
                 self.feed(Message(), Message(after=60), Message(after=60))
 
@@ -356,14 +362,30 @@ class RunTests(RunTestCase):
         self.assertIn("Event 1", logs.output[0])
         self.assertEqual(list(self.reported), ["1", "2"])
 
+    async def test_20_a_transaction_that_is_listed_twice_is_undone_and_marked_twice(
+        self,
+    ):
+        actions = [UndoneAction.GIVE_BACK, UndoneAction.TAKE_BACK]
+        self.on(UNDONE, json_answer([undone("a", action) for action in actions]))
+        found = []
+
+        async def remember(transaction):
+            found.append((transaction.id, transaction.action))
+
+        with mock.patch.object(Bot, "on_transaction_undone", staticmethod(remember)):
+            await self.run_until_idle()
+
+        self.assertEqual(found, [("a", action) for action in actions])
+        self.assertEqual(
+            self.api.routes, [*PASS, *[mark("a", action) for action in actions]]
+        )
+
     async def test_20_marks_only_what_the_bot_dealt_with(self):
         self.client.answers = {"b": RuntimeError("no database")}
-        unreadable = without(transaction("c"), "payout")
+        unreadable = without(undone("c"), "action")
         self.on(
             UNDONE,
-            json_answer(
-                [transaction("a"), transaction("b"), unreadable, transaction("d")]
-            ),
+            json_answer([undone("a"), undone("b"), unreadable, undone("d")]),
         )
 
         with self.assertLogs("discoin", "ERROR") as logs:
@@ -375,7 +397,7 @@ class RunTests(RunTestCase):
         self.assertEqual(self.api.routes, [*PASS, mark("a"), mark("d")])
 
     async def test_20_reads_the_undone_list_again_after_a_full_batch(self):
-        full = transactions(*[f"t{number}" for number in range(100)])
+        full = undone_transactions(*[f"t{number}" for number in range(100)])
 
         for name, last_mark, lists_read in [
             ("all marked", NO_CONTENT, 2),
@@ -670,7 +692,13 @@ class StopTests(RunTestCase):
                 patch,
                 [PENDING],
             ),
-            ("undone", {UNDONE: transactions("a", "b")}, Message(), mark("a"), PASS),
+            (
+                "undone",
+                {UNDONE: undone_transactions("a", "b")},
+                Message(),
+                mark("a"),
+                PASS,
+            ),
             ("paid", {}, Message(paid), result(1), []),
         ]:
             with self.subTest(name):

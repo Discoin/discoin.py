@@ -58,7 +58,7 @@ Make your own class from `DiscoinClient`, override what happens to a transaction
 
 Three rules keep coins right:
 
-1. Save the transaction ID in the same database transaction that moves the coins, and check it first. Discoin can hand a bot the same transaction twice. So never pay an ID that was paid or undone before, and never undo one twice.
+1. Save the transaction ID in the same database transaction that moves the coins, and check it first. Discoin can hand a bot the same transaction twice. So never pay an ID that was paid or undone before, and never do the same action twice for one ID.
 2. Move coins only in `on_transaction_received` and `on_transaction_undone`, and when a user starts a conversion. Never in `on_transaction_paid`.
 3. Let only one thing handle the transactions of a bot. That is one `run`, or something else and no `run`.
 
@@ -74,12 +74,10 @@ from discoin import (
     DiscoinError,
     OutcomeUnknownError,
     TransactionStatus,
+    UndoneAction,
 )
 
 logger = logging.getLogger(__name__)
-
-# The abbreviations of your bot's own currencies, in capitals
-MY_CURRENCIES = {"OAT"}
 
 
 class Exchange(DiscoinClient):
@@ -89,7 +87,7 @@ class Exchange(DiscoinClient):
         self.tell_user = tell_user
 
     async def on_transaction_received(self, transaction):
-        # Does nothing if the ID was paid or undone before
+        # Does nothing if the ID was paid before, or undone before with any action
         await self.store.pay_once(
             transaction.id,
             transaction.user_id,
@@ -100,25 +98,28 @@ class Exchange(DiscoinClient):
         return TransactionStatus.COMPLETED
 
     async def on_transaction_undone(self, transaction):
-        sent = transaction.from_currency.abbreviation
-        received = transaction.to_currency.abbreviation
-
-        # Without this, the coins of the user would be lost
-        if MY_CURRENCIES.isdisjoint((sent, received)):
-            raise RuntimeError(f"MY_CURRENCIES is out of date: {sent} to {received}")
-
         # One database transaction, so all of it is saved or nothing
         async with self.store.transaction() as store:
-            if await store.was_undone(transaction.id):
+            # By ID and action: a bot that runs both currencies gets the same ID once for each action
+            if await store.was_undone(transaction.id, transaction.action):
                 return
 
-            if sent in MY_CURRENCIES:
-                await store.give(transaction.user_id, sent, transaction.amount)
+            if transaction.action == UndoneAction.GIVE_BACK:
+                await store.give(
+                    transaction.user_id,
+                    transaction.from_currency.abbreviation,
+                    transaction.amount,
+                )
 
-            if received in MY_CURRENCIES and await store.was_paid(transaction.id):
-                await store.take(transaction.user_id, received, transaction.payout)
+            if transaction.action == UndoneAction.TAKE_BACK:
+                if await store.was_paid(transaction.id):
+                    await store.take(
+                        transaction.user_id,
+                        transaction.to_currency.abbreviation,
+                        transaction.payout,
+                    )
 
-            await store.save_undone(transaction.id)
+            await store.save_undone(transaction.id, transaction.action)
 
     async def on_transaction_paid(self, transaction):
         # The other bot paid the user. This moves no coins
@@ -128,7 +129,10 @@ class Exchange(DiscoinClient):
 
     async def convert(self, user_id, amount, from_currency, to_currency):
         """Converts coins of a user, and returns what to tell them. The currencies are abbreviations"""
-        # Raises when the amount isn't above 0, or when the user has too few coins
+        # Taking a negative amount would give coins away
+        if amount <= 0:
+            return "The amount must be above 0."
+
         await self.store.take(user_id, from_currency, amount)
 
         try:
@@ -180,7 +184,8 @@ def start(exchange):
 * `on_transaction_received` returns `TransactionStatus.COMPLETED` when the user was paid, or `TransactionStatus.REFUNDED` when your bot turns the transaction down. Anything else counts as an error.
 * When one of the methods raises, the error is logged and the transaction comes again after about a minute. In `on_transaction_undone`, raise only when trying again can help. If your bot can never deal with a transaction, log it and return.
 * To turn a transaction down, save its ID as turned down, return `TransactionStatus.REFUNDED`, and do the same whenever that ID comes again. Never turn down an ID that was paid, and never pay one that was turned down: Discoin doesn't tell the receiving bot about a refund it made itself.
-* When you change an abbreviation on the Bot owner page, change it in `MY_CURRENCIES` too. The abbreviation of a removed currency stays in it, because its transactions can still be undone.
+* `action` of an undone transaction says what your bot has to do. `UndoneAction.GIVE_BACK`: your bot sent it, so give `amount` back. `UndoneAction.TAKE_BACK`: your bot received it, so take `payout` back if it paid. A bot that runs both currencies gets the transaction twice, once for each action and with the same ID. So save the ID together with the action: with the ID alone, your bot would skip the second one, and the user would keep coins. Never work it out from an abbreviation: when a currency is removed, another bot can take its abbreviation, and your bot would then give a user coins it never took.
+* Send texts from Discoin to Discord with mentions turned off. The name of a currency and the message of an `ApiError` can contain `@everyone`, or whatever the user typed.
 * `run` runs until its task is cancelled. The transaction it works on is finished first. It ends with an `ApiError` when waiting doesn't help, like a 401 when the token is wrong.
 * The live feed starts with `run`, without another call. It is one open connection, and Discoin sends each event down it the moment it happens. When the connection breaks, `run` logs a warning, connects again by itself and catches up.
 * When something else handles the transactions of the bot, create the client with `live_feed=False`. It then only creates transactions, gets quotes and lists currencies. `run` returns at once and does nothing, and you don't have to override anything.

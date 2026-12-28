@@ -26,6 +26,7 @@ from discoin import (
     TransactionStatus,
     Trigger,
     TriggerKind,
+    UndoneAction,
 )
 from discoin._decoding import decode_event, parse_json
 
@@ -142,6 +143,10 @@ class DataTests(ApiTestCase):
                 "SENT_REVERSED": "transaction.sent.reversed",
             },
             TriggerKind: {"ADMINS": "admins", "OWNER": "owner"},
+            UndoneAction: {
+                "GIVE_BACK": "GiveBack",
+                "TAKE_BACK": "TakeBack",
+            },
         }.items():
             found = {
                 name: value for name, value in vars(group).items() if name[0] != "_"
@@ -169,7 +174,9 @@ class DataTests(ApiTestCase):
     async def test_09_a_204_with_a_content_type_and_no_body_is_a_success(self):
         self.script(NO_CONTENT)
 
-        self.assertIsNone(await self.client.mark_transaction_handled(TRANSACTION_ID))
+        self.assertIsNone(
+            await self.client.mark_transaction_handled(TRANSACTION_ID, "GiveBack")
+        )
 
     async def test_25_money_is_exact(self):
         body = b'{"payout": 12345678901234567.123456789}'
@@ -211,7 +218,14 @@ class DataTests(ApiTestCase):
         self.assertEqual(self.api.requests, [])
 
     async def test_25_money_too_long_to_write_out_is_refused(self):
-        for text in ("1e-999999999", "1e999999999", "-1e999999999", "0e-999999999"):
+        for text in (
+            "1e-101",
+            "1e101",
+            "1e-999999999",
+            "1e999999999",
+            "-1e999999999",
+            "0e-999999999",
+        ):
             with self.subTest(text):
                 with self.assertRaises(ValueError):
                     await self.create(Decimal(text))

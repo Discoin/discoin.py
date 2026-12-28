@@ -60,9 +60,13 @@ class Api:
 
         return decode_transaction(answer)
 
-    async def mark_handled(self, transaction_id: str) -> None:
+    async def mark_handled(self, transaction_id: str, action: str) -> None:
         await self.send(
-            Request("PUT", f"/transactions/{path_value(transaction_id)}/handled")
+            Request(
+                "PUT",
+                f"/transactions/{path_value(transaction_id)}/handled",
+                query={"action": action},
+            )
         )
 
     async def report(self, event_id: int, handled: bool) -> None:

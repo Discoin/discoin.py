@@ -65,3 +65,16 @@ class TriggerKind:
 
     ADMINS = "admins"
     OWNER = "owner"
+
+
+class UndoneAction:
+    """
+    The values of ``UndoneTransaction.action``: what the bot does for an undone transaction. They are plain strings
+
+    ``GIVE_BACK``: the bot sent the transaction. Give ``amount`` back to the user
+
+    ``TAKE_BACK``: the bot received the transaction. Take ``payout`` back from the user, if the bot paid it
+    """
+
+    GIVE_BACK = "GiveBack"
+    TAKE_BACK = "TakeBack"

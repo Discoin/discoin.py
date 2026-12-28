@@ -85,6 +85,10 @@ def transaction(transaction_id):
     return {**deepcopy(TRANSACTION), "id": transaction_id}
 
 
+def undone(transaction_id, action="GiveBack"):
+    return {**transaction(transaction_id), "action": action}
+
+
 @dataclass(frozen=True)
 class SeenRequest:
     method: str

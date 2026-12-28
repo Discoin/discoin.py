@@ -22,6 +22,7 @@ from discoin import ApiError
 from discoin._decoding import (
     decode_currency,
     decode_transaction,
+    decode_undone_transaction,
     parse_json,
 )
 
@@ -42,6 +43,7 @@ def as_received(data):
 
 
 CURRENCY_MODEL = decode_currency(as_received(CURRENCY))
+UNDONE_TRANSACTION = {**TRANSACTION, "action": "GiveBack"}
 TRANSACTION_MODEL = decode_transaction(as_received(TRANSACTION))
 
 PUBLIC_CALLS = [
@@ -121,14 +123,14 @@ TOKEN_CALLS = [
         "list_undone_transactions",
         {"currency": "oat", "limit": 7},
         f"GET /transactions/undone?currencyId={OAT_ID}&limit=7",
-        json_answer([TRANSACTION]),
-        [TRANSACTION_MODEL],
+        json_answer([UNDONE_TRANSACTION]),
+        [decode_undone_transaction(as_received(UNDONE_TRANSACTION))],
         lookups=("GET /currencies/oat",),
     ),
     Call(
         "mark_transaction_handled",
-        {"id": TRANSACTION_ID},
-        f"PUT /transactions/{TRANSACTION_ID}/handled",
+        {"id": TRANSACTION_ID, "action": "TakeBack"},
+        f"PUT /transactions/{TRANSACTION_ID}/handled?action=TakeBack",
         NO_CONTENT,
         None,
     ),

@@ -1,6 +1,6 @@
 from .client import DiscoinClient
 from .config import VERSION as __version__
-from .constants import EventName, TransactionStatus, TriggerKind
+from .constants import EventName, TransactionStatus, TriggerKind, UndoneAction
 from .errors import (
     ApiError,
     DiscoinError,
@@ -15,6 +15,7 @@ from .models import (
     Transaction,
     TransactionEvent,
     Trigger,
+    UndoneTransaction,
 )
 
 __all__ = [
@@ -33,5 +34,7 @@ __all__ = [
     "TransactionStatus",
     "Trigger",
     "TriggerKind",
+    "UndoneAction",
+    "UndoneTransaction",
     "__version__",
 ]

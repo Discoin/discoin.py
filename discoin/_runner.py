@@ -8,12 +8,12 @@ from typing import TYPE_CHECKING, Any, TypeVar
 
 from . import _waiting
 from ._api import Api
-from ._decoding import decode_event, decode_transaction
+from ._decoding import decode_event, decode_transaction, decode_undone_transaction
 from ._live_feed import LiveFeedClosed, LiveFeedInterrupted, open_live_feed
 from ._transport import Transport, backoff_seconds, is_worth_retrying
 from .constants import EventName, TransactionStatus
 from .errors import ApiError, DiscoinError, InvalidDataError
-from .models import Transaction, TransactionEvent
+from .models import Transaction, TransactionEvent, UndoneTransaction
 
 if TYPE_CHECKING:
     from .client import DiscoinClient
@@ -207,7 +207,7 @@ class Runner:
 
     async def _undo(self, value: Any) -> bool:
         try:
-            transaction = decode_transaction(value)
+            transaction = decode_undone_transaction(value)
         except InvalidDataError as error:
             logger.error("An undone transaction can't be read: %s", error)
 
@@ -220,14 +220,14 @@ class Runner:
 
             return False
 
-        return await self._mark_handled(transaction.id)
+        return await self._mark_handled(transaction)
 
-    async def _mark_handled(self, transaction_id: str) -> bool:
+    async def _mark_handled(self, transaction: UndoneTransaction) -> bool:
         try:
-            await self._api.mark_handled(transaction_id)
+            await self._api.mark_handled(transaction.id, transaction.action)
         except DiscoinError as error:
             logger.warning(
-                "Transaction %s can't be marked handled: %s", transaction_id, error
+                "Transaction %s can't be marked handled: %s", transaction.id, error
             )
 
             return False

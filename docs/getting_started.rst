@@ -65,8 +65,9 @@ Option               Default                      Meaning
 - Amounts are ``Decimal``, and the methods take no other type. Make one
   from text, like ``Decimal("12.5")``. ``Decimal(0.1)`` has the rounding
   error of the float.
-- Statuses and event names are plain strings. ``TransactionStatus``,
-  ``EventName`` and ``TriggerKind`` have the known values, and the API
+- Statuses, actions and event names are plain strings.
+  ``TransactionStatus``, ``UndoneAction``, ``EventName`` and
+  ``TriggerKind`` have the known values, and the API
   can add others later.
 
 |
@@ -210,10 +211,18 @@ Method                       When
   Discoin lists the oldest 100 and has no pages, so a transaction that
   always raises stays at the front. If the bot can never deal with one,
   log it and return.
-- ``from_currency.abbreviation`` and ``to_currency.abbreviation`` show
-  which side your bot is on. A bot that is on both sides gets the
-  transaction once. ``on_transaction_paid`` gets the IDs of the
-  currencies only.
+- ``action`` of an undone transaction says what the bot has to do. On
+  ``UndoneAction.GIVE_BACK``, give ``amount`` back to the user. On
+  ``UndoneAction.TAKE_BACK``, take ``payout`` back, if the bot paid it.
+  Never work it out from an abbreviation: when a currency is removed,
+  another bot can take its abbreviation.
+- A bot that runs both currencies gets an undone transaction twice, once
+  for each action and with the same ID.
+- ``on_transaction_paid`` gets the IDs of the currencies, and not their
+  labels.
+- Send texts from Discoin to Discord with mentions turned off. The name of
+  a currency and the message of an ``ApiError`` can contain ``@everyone``,
+  or whatever the user typed.
 
 Keep this class apart from your discord.py ``Bot`` class. Both have a
 ``run`` and a ``close``, so one class can't be both.
@@ -246,12 +255,16 @@ Keeping coins right
 1. Save the transaction ID in the same database transaction that moves
    the coins, and check it first. Discoin can hand a bot the same
    transaction twice. So never pay an ID that was paid or undone before,
-   and never undo one twice.
+   and never do the same action twice for one ID.
 2. Move coins only in ``on_transaction_received`` and
    ``on_transaction_undone``, and when a user starts a conversion. Never
    in ``on_transaction_paid``.
 3. Let only one thing handle the transactions of a bot. That is one
    ``run``, or something else and no ``run``.
+
+For an undone transaction, save the ID together with the action. With the
+ID alone, a bot that runs both currencies would skip the second action,
+and the user would keep coins.
 
 A bot that turns a transaction down saves its ID as turned down, and
 turns it down again whenever it comes back. Never turn down an ID that

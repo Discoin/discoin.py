@@ -93,6 +93,19 @@ class Transaction(EventTransaction):
 
 
 @dataclass(frozen=True)
+class UndoneTransaction(Transaction):
+    """
+    A transaction that was Refunded, Cancelled or Reversed: everything a `Transaction` has, and one thing the bot still has to do
+
+    A bot that runs both currencies gets the transaction twice, once for each action. Both have the same ``id``, so only ``id`` and ``action`` together tell them apart
+
+    :ivar action: (``str``) One of `UndoneAction`: give ``amount`` back to the user, or take ``payout`` back if the bot paid it
+    """
+
+    action: str
+
+
+@dataclass(frozen=True)
 class Trigger:
     """
     Who caused an event by blocking the user

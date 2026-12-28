@@ -46,6 +46,7 @@ Models
    :toctree: stubs
 
    discoin.Transaction
+   discoin.UndoneTransaction
    discoin.EventTransaction
    discoin.TransactionEvent
    discoin.Trigger
@@ -61,6 +62,7 @@ Constants
    :toctree: stubs
 
    discoin.TransactionStatus
+   discoin.UndoneAction
    discoin.EventName
    discoin.TriggerKind
 

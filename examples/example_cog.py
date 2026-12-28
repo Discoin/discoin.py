@@ -52,7 +52,7 @@ class Exchange(DiscoinClient):
         """
         # WARNING! At this point, you will have to add `transaction.payout` into the user's balance.
         # The same transaction can come here more than once. In one database transaction:
-        #   1. Skip the rest if `transaction.id` was saved as paid or undone before
+        #   1. Skip the rest if `transaction.id` was saved as paid before, or as undone before with any action
         #   2. Add the coins
         #   3. Save that `transaction.id` was paid
 
@@ -73,19 +73,14 @@ class Exchange(DiscoinClient):
         When it returns, the transaction does not come again. When it raises, it comes again after about a minute.
         Raise only when trying again can help. If your bot can never deal with a transaction, log it and return.
         """
-        sent = transaction.from_currency.abbreviation
-        received = transaction.to_currency.abbreviation
-
-        if OWN_CURRENCY not in (sent, received):
-            # Without this, the coins of the user would be lost
-            raise RuntimeError(f"OWN_CURRENCY is out of date: {sent} to {received}")
-
         # WARNING! At this point, in one database transaction:
-        #   1. Skip the rest if `transaction.id` was saved as undone before
-        #   2. If `sent` is your currency, add `transaction.amount` back into the user's balance
-        #   3. If `received` is your currency and `transaction.id` was saved as paid,
-        #      take `transaction.payout` back from the user's balance
-        #   4. Save that `transaction.id` was undone
+        #   1. Skip the rest if `transaction.id` was saved as undone before with the same `transaction.action`
+        #   2. If `transaction.action` is `UndoneAction.GIVE_BACK`, your bot sent it:
+        #      add `transaction.amount` back into the user's balance
+        #   3. If `transaction.action` is `UndoneAction.TAKE_BACK`, your bot received it:
+        #      take `transaction.payout` back from the user's balance, if `transaction.id` was saved as paid
+        #   4. Save that `transaction.id` was undone with `transaction.action`
+        # A bot that runs both currencies gets the same ID once for each action, so the ID alone is not enough
         logger.info("Transaction %s is now %s", transaction.id, transaction.status)
 
     async def on_transaction_paid(self, transaction):
@@ -134,7 +129,13 @@ class Economy(commands.Cog):
     @commands.group(invoke_without_command=True)
     async def transfer(self, ctx, amount: Decimal, to: str):
         """Transfer currency to another bot that supports discoin"""
-        # At this point, make sure `amount` is above 0 and the user has enough balance, and remove `amount` from it
+        if amount <= 0:
+            # Removing a negative amount would give coins away
+            await ctx.send("The amount must be above 0")
+
+            return
+
+        # At this point, make sure the user has enough balance, and remove `amount` from it
 
         try:
             # The currency code can be in any case

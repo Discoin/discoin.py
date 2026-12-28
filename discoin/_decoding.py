@@ -15,6 +15,7 @@ from .models import (
     Transaction,
     TransactionEvent,
     Trigger,
+    UndoneTransaction,
 )
 
 T = TypeVar("T")
@@ -102,12 +103,15 @@ def decode_currency(value: Any) -> Currency:
 
 
 def decode_transaction(value: Any) -> Transaction:
+    return Transaction(**_read_labelled_transaction_fields(as_object(value)))
+
+
+def decode_undone_transaction(value: Any) -> UndoneTransaction:
     data = as_object(value)
 
-    return Transaction(
-        **_read_transaction_fields(data),
-        from_currency=_decode_currency_label(read(data, "fromCurrency", dict)),
-        to_currency=_decode_currency_label(read(data, "toCurrency", dict)),
+    return UndoneTransaction(
+        **_read_labelled_transaction_fields(data),
+        action=read_string(data, "action"),
     )
 
 
@@ -124,6 +128,14 @@ def decode_event(value: Any) -> TransactionEvent:
         ),
         triggered_by=_read_trigger(data),
     )
+
+
+def _read_labelled_transaction_fields(data: dict[str, Any]) -> dict[str, Any]:
+    return {
+        **_read_transaction_fields(data),
+        "from_currency": _decode_currency_label(read(data, "fromCurrency", dict)),
+        "to_currency": _decode_currency_label(read(data, "toCurrency", dict)),
+    }
 
 
 def _read_transaction_fields(data: dict[str, Any]) -> dict[str, Any]:

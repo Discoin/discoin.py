@@ -13,6 +13,7 @@ from ._decoding import (
     decode_currency,
     decode_list,
     decode_transaction,
+    decode_undone_transaction,
     read_money,
 )
 from ._runner import Runner
@@ -26,7 +27,7 @@ from ._transport import (
 )
 from .constants import TransactionStatus
 from .errors import ApiError, DiscoinError, NetworkError, OutcomeUnknownError
-from .models import Currency, EventTransaction, Transaction
+from .models import Currency, EventTransaction, Transaction, UndoneTransaction
 
 if TYPE_CHECKING:
     from typing_extensions import Self
@@ -276,36 +277,39 @@ class DiscoinClient:
 
     async def list_undone_transactions(
         self, currency: str | None = None, limit: int | None = None
-    ) -> list[Transaction]:
+    ) -> list[UndoneTransaction]:
         """
         List the Refunded, Cancelled and Reversed transactions the bot has not marked handled, on both sides, oldest undone first
 
-        Give coins back and take them back from this list, not from events: an event can be missed.
-        A transaction stays on the list until it is marked with `mark_transaction_handled`, so there are no pages
+        Give coins back and take them back from this list, not from events, and only as ``action`` says.
+        An entry stays on the list until it is marked with `mark_transaction_handled`, so there are no pages
 
         `run` does this by itself. It is here for bots that need something else
 
         :param currency: (``str``) (Optional) The abbreviation of one of the bot's currencies, in any case. Only the ones where it is the bot's side. The ones of an inactive or removed currency only show without it
         :param limit: (``int``) (Optional) The most to return, 1 to 100. The API uses 50 without one
 
-        :return: ``list`` of `Transaction`
+        :return: ``list`` of `UndoneTransaction`
 
         :raises ApiError: 404 when no active currency has that abbreviation
         :raises ValueError: An abbreviation is empty, ``.`` or ``..``. A bot that passes on what a user typed handles this error too
         """
         values = await self.__api.undone_values(limit, currency)
 
-        return decode_list(values, decode_transaction)
+        return decode_list(values, decode_undone_transaction)
 
-    async def mark_transaction_handled(self, id: str) -> None:
+    async def mark_transaction_handled(self, id: str, action: str) -> None:
         """
-        Take an undone transaction off the list of `list_undone_transactions`, after the bot moved its coins. Safe to repeat
+        Take one entry off the list of `list_undone_transactions`, after the bot moved its coins. Safe to repeat
 
         `run` does this by itself. It is here for bots that need something else
 
         :param id: (``str``) The ID of the transaction
+        :param action: (``str``) The ``action`` of the entry, one of `UndoneAction`
+
+        :raises ApiError: 400 when the bot doesn't have that action for the transaction
         """
-        await self.__api.mark_handled(id)
+        await self.__api.mark_handled(id, action)
 
     async def run(self) -> None:
         """
@@ -340,14 +344,14 @@ class DiscoinClient:
         """
         raise NotImplementedError
 
-    async def on_transaction_undone(self, transaction: Transaction) -> None:
+    async def on_transaction_undone(self, transaction: UndoneTransaction) -> None:
         """
-        Override this: a transaction on either side was Refunded, Cancelled or Reversed. Give back ``transaction.amount`` when the bot sent it, and take back ``transaction.payout`` when the bot received and paid it
+        Override this: a transaction on either side was Refunded, Cancelled or Reversed. ``transaction.action`` says what to do, see `UndoneAction`: give ``transaction.amount`` back, or take ``transaction.payout`` back if the bot paid it. A bot that runs both currencies is called once for each action
 
-        The same transaction can come more than once. When it returns, the transaction is marked handled and doesn't come again. When it raises, the error is logged and the transaction comes again after about a minute.
+        The same transaction can come more than once. Save its ID and its action together with the coins, and check both first: with the ID alone, the second action of a transaction would be skipped. When it returns, the action is marked handled and doesn't come again. When it raises, the error is logged and the transaction comes again after about a minute.
         Raise only when trying again can help. Discoin lists the oldest 100 and has no pages, so a transaction that always raises stays at the front. If the bot can never deal with one, log it and return
 
-        :param transaction: (`Transaction`) The transaction, with its new status
+        :param transaction: (`UndoneTransaction`) The transaction, with its new status and what the bot has to do
         """
         raise NotImplementedError
 
