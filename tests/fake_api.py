@@ -210,6 +210,27 @@ class PingThenBreak:
         await Break().play(socket)
 
 
+@dataclass(frozen=True)
+class LastWords:
+    """A ping, more messages, a close code and the end of the connection, all while the bot still works on the first message."""
+
+    messages: tuple
+    code: int
+    after: float = 0
+
+    async def play(self, socket):
+        first, *others = self.messages
+        await first.play(socket)
+        await asyncio.sleep(0.05)
+        await socket.ping()
+
+        for message in others:
+            await message.play(socket)
+
+        await socket._writer.close(self.code, b"")
+        socket._req.transport.close()
+
+
 class OnlyPings:
     """Pings for a second, and never sends a message."""
 

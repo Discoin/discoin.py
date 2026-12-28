@@ -23,6 +23,7 @@ from ._transport import (
     Transport,
     TransportOptions,
     connection_was_never_made,
+    path_value,
     was_never_processed,
 )
 from .constants import TransactionStatus
@@ -227,6 +228,23 @@ class DiscoinClient:
             raise OutcomeUnknownError(
                 f"The transaction may have been created: {error}"
             ) from error
+
+    async def get_transaction(self, id: str) -> Transaction:
+        """
+        Get one transaction that the bot sent or received, in any status. It is for showing a user what became of theirs, and ``user_id`` says whose it is
+
+        Don't move coins because of its answer. That happens in `on_transaction_received` and `on_transaction_undone`. With a test token, only the bot's own test transactions exist
+
+        :param id: (``str``) The ID of the transaction
+
+        :return: `Transaction`
+
+        :raises ApiError: 403 when it belongs to other bots, 404 when it doesn't exist, 400 when it is not an ID
+        :raises ValueError: The ID is empty, ``.`` or ``..``. A bot that passes on what a user typed handles this error too
+        """
+        request = Request("GET", f"/transactions/{path_value(id)}")
+
+        return decode_transaction(await self.__api.fetch(request))
 
     async def list_pending_transactions(
         self, currency: str | None = None

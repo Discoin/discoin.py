@@ -192,6 +192,7 @@ def start(exchange):
 * When a URL for the events is set on the Bot owner page, the live feed is closed for this bot. `run` then logs one warning and returns, without touching a transaction.
 * Keep this class apart from your discord.py `Bot` class. Both have a `run` and a `close`, so one class can't be both.
 * An abbreviation that no active currency has raises an `ApiError` with status 404. An empty one, `.` and `..` raise a `ValueError`.
+* `get_transaction` gets one transaction by its ID, in any status. It is good for a command that shows a user what became of theirs: compare `user_id` with that user first. Don't move coins because of its answer.
 * After an `OutcomeUnknownError`, the user can look for the transaction under My transactions on the Discoin website.
 * Discoin cancels a transaction that is still Pending after 24 hours.
 

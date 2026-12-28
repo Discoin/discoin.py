@@ -114,7 +114,9 @@ class Transport:
 
     async def open_socket(self, path: str) -> aiohttp.ClientWebSocketResponse:
         return await self._open_session().ws_connect(
-            self._options.base_url + path, headers=self._headers(Request("GET", path))
+            self._options.base_url + path,
+            headers=self._headers(Request("GET", path)),
+            autoping=False,
         )
 
     async def _with_retries(self, request: Request, read_body: BodyReader) -> bytes:

@@ -16,6 +16,7 @@ Client
    discoin.DiscoinClient.on_transaction_undone
    discoin.DiscoinClient.on_transaction_paid
    discoin.DiscoinClient.create_transaction
+   discoin.DiscoinClient.get_transaction
    discoin.DiscoinClient.get_quote
    discoin.DiscoinClient.list_currencies
    discoin.DiscoinClient.get_currency

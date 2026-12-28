@@ -96,6 +96,13 @@ TOKEN_CALLS = [
         lookups=("GET /currencies/OAT", "GET /currencies/TKT"),
     ),
     Call(
+        "get_transaction",
+        {"id": TRANSACTION_ID},
+        f"GET /transactions/{TRANSACTION_ID}",
+        json_answer(TRANSACTION),
+        TRANSACTION_MODEL,
+    ),
+    Call(
         "list_pending_transactions",
         {"currency": "TKT"},
         f"GET /transactions/pending?currencyId={TKT_ID}",
