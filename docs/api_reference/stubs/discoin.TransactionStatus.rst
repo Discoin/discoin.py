@@ -1,5 +1,5 @@
 discoin.TransactionStatus
-==========================
+=========================
 
 .. currentmodule:: discoin
 

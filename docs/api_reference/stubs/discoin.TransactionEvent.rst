@@ -4,6 +4,4 @@ discoin.TransactionEvent
 .. currentmodule:: discoin
 
 .. autoclass:: TransactionEvent
-
-
-   .. automethod:: __init__
+   :no-members:

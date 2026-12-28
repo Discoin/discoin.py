@@ -9,39 +9,59 @@ Client
 
 .. autosummary::
    :toctree: stubs
-   
-   discoin.Client
-   discoin.Client.fetch_pending_transactions
-   discoin.Client.create_transaction
-   discoin.Client.fetch_quote
-   discoin.Client.mark_completed
-   discoin.Client.mark_refunded
-   discoin.Client.fetch_currencies
-   discoin.Client.fetch_undone_transactions
-   discoin.Client.mark_handled
-   discoin.Client.start
-   discoin.Client.on_error
-   discoin.Client.claim_events
-   discoin.Client.report_event
-   discoin.Client.close
+
+   discoin.DiscoinClient
+   discoin.DiscoinClient.run
+   discoin.DiscoinClient.on_transaction_received
+   discoin.DiscoinClient.on_transaction_undone
+   discoin.DiscoinClient.on_transaction_paid
+   discoin.DiscoinClient.create_transaction
+   discoin.DiscoinClient.get_quote
+   discoin.DiscoinClient.list_currencies
+   discoin.DiscoinClient.get_currency
+   discoin.DiscoinClient.close
 
 |
 
-Classes
--------
+What run does by itself
+-----------------------
+
+These are the requests behind ``run``, for bots that need something else.
 
 .. autosummary::
    :toctree: stubs
-   
+
+   discoin.DiscoinClient.list_pending_transactions
+   discoin.DiscoinClient.complete_transaction
+   discoin.DiscoinClient.refund_transaction
+   discoin.DiscoinClient.list_undone_transactions
+   discoin.DiscoinClient.mark_transaction_handled
+
+|
+
+Models
+------
+
+.. autosummary::
+   :toctree: stubs
+
    discoin.Transaction
-   discoin.TransactionStatus
+   discoin.EventTransaction
+   discoin.TransactionEvent
+   discoin.Trigger
    discoin.Currency
    discoin.CurrencyLabel
-   discoin.TransactionEvent
-   discoin.FeedTransaction
-   discoin.EventTrigger
-   discoin.EventType
-   discoin.EventStatus
+
+|
+
+Constants
+---------
+
+.. autosummary::
+   :toctree: stubs
+
+   discoin.TransactionStatus
+   discoin.EventName
    discoin.TriggerKind
 
 |
@@ -52,8 +72,8 @@ Errors
 .. autosummary::
    :toctree: stubs
 
-   discoin.InternalServerError
-   discoin.BadRequest
-   discoin.RateLimited
-   discoin.InvalidMethod
-   discoin.WebTimeoutError
+   discoin.DiscoinError
+   discoin.ApiError
+   discoin.NetworkError
+   discoin.InvalidDataError
+   discoin.OutcomeUnknownError

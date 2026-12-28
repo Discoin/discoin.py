@@ -1,72 +1,61 @@
+from __future__ import annotations
+
+from decimal import Decimal
+
+
 class DiscoinError(Exception):
     """
-    This is just a base incase we need to add anything here later
-    """
-    pass
-
-class InternalServerError(DiscoinError):
-    """
-    This error is raised when the API returns a status code of 5**
-
-    :param status: (``int``) The status code from the API's error body, or the HTTP status if the response carried no Discoin error body
-    :param message: (``str``) The message from the API's error body. ``None`` if the response carried no Discoin error body
-    :param field: (``str``) The field the error is about. ``None`` if the API did not name one, or if the response carried no Discoin error body
+    The base of every error of this library. Bad arguments raise a ``ValueError`` instead
     """
 
-    def __init__(self, status: int, message: str, field: str):
-        super().__init__(_describe_error(status, message, field))
+
+class ApiError(DiscoinError):
+    """
+    The API answered with a status that is not 2xx
+
+    :ivar status: (``int``) The HTTP status of the answer
+    :ivar message: (``str``) A sentence meant for people, fit to show to a user
+    :ivar field: (``str | None``) The input at fault, like ``amount`` or ``toCurrencyId``
+    :ivar max_amount: (``Decimal | None``) The most the user can send right now. Only on a 400 for a daily cap. It can be 0
+    :ivar retry_after: (``int | None``) Seconds to wait, from the ``Retry-After`` header
+    """
+
+    def __init__(
+        self,
+        status: int,
+        message: str,
+        field: str | None = None,
+        max_amount: Decimal | None = None,
+        retry_after: int | None = None,
+    ) -> None:
+        super().__init__(status, message, field, max_amount, retry_after)
         self.status = status
         self.message = message
         self.field = field
-
-class BadRequest(DiscoinError):
-    """
-    This error is raised when the API returns a status code of 4**
-
-    :param status: (``int``) The status code from the API's error body, or the HTTP status if the response carried no Discoin error body
-    :param message: (``str``) The message from the API's error body. ``None`` if the response carried no Discoin error body
-    :param field: (``str``) The field the error is about. ``None`` if the API did not name one, or if the response carried no Discoin error body
-    """
-
-    def __init__(self, status: int, message: str, field: str):
-        super().__init__(_describe_error(status, message, field))
-        self.status = status
-        self.message = message
-        self.field = field
-
-class RateLimited(BadRequest):
-    """
-    This error is raised when the API returns a status code of 429. The API allows 1200 requests a minute per IP address, shared by every bot on that address, and answers a 429 with a `Retry-After` header above that
-
-    :param status: (``int``) The status code from the API's error body, or the HTTP status if the response carried no Discoin error body
-    :param message: (``str``) The message from the API's error body. ``None`` if the response carried no Discoin error body
-    :param field: (``str``) The field the error is about. ``None`` if the API did not name one, or if the response carried no Discoin error body
-    :param retry_after: (``int``) The seconds to wait before the next request, from the `Retry-After` header. ``None`` if the response carried no `Retry-After` header in whole seconds
-    """
-
-    def __init__(self, status: int, message: str, field: str, retry_after: int):
-        super().__init__(status, message, field)
+        self.max_amount = max_amount
         self.retry_after = retry_after
 
-class InvalidMethod(DiscoinError):
+    def __str__(self) -> str:
+        if self.field is None:
+            return f"{self.message} (status {self.status})"
+
+        return f"{self.message} (status {self.status}, field {self.field})"
+
+
+class NetworkError(DiscoinError):
     """
-    This error is raised when the user tries to use an incorrect method with `utils.api_request`
+    No answer: the connection failed, broke or timed out. The original error is its ``__cause__``
     """
-    pass
 
-class WebTimeoutError(DiscoinError):
+
+class InvalidDataError(DiscoinError):
     """
-    This error is raised when `utils.api_request` times out
+    A 2xx answer is not JSON, or misses a field, or has a field of the wrong type
     """
-    pass
 
-def _describe_error(status: int, message: str, field: str):
-    description = f"The Discoin API returned the status code {status}"
 
-    if message is not None:
-        description += f": {message}"
-
-    if field is not None:
-        description += f" (field: {field})"
-
-    return description
+class OutcomeUnknownError(DiscoinError):
+    """
+    `DiscoinClient.create_transaction` failed in a way that leaves open whether the transaction exists.
+    Don't give the coins back and don't send it again. The error it stands for is its ``__cause__``
+    """
